@@ -204,7 +204,7 @@ export function renderLessonPage(opts: {
     <main class="lesson-wrap">
       <div class="lesson-head">
         <p class="eyebrow">${esc(modTitle)} · ${esc(s.lessonOf(lesson.order + 1, course.lessons.length))}</p>
-        <h1>${esc(lesson.title)}</h1>
+        <h1><span data-vt-title="${vtName('lt', lesson.id)}">${esc(lesson.title)}</span></h1>
       </div>
       ${lesson.hasVideo ? `<div class="player"><video controls preload="metadata" src="video.mp4"></video></div>` : ''}
       <article class="prose" data-skool-section="content"><!--skool:content:start-->${body.contentHtml}<!--skool:content:end--></article>

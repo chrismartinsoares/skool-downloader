@@ -385,12 +385,16 @@ button { font: inherit; color: inherit; }
 /* ---------- view transitions ---------- */
 @media (prefers-reduced-motion: no-preference) {
     @view-transition { navigation: auto; }
-    ::view-transition-group(*) { animation-duration: .38s; animation-timing-function: cubic-bezier(.2,.8,.2,1); }
-    ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .25s; }
-    html:active-view-transition-type(forward)::view-transition-old(lesson-main) { animation: vt-out-left .28s cubic-bezier(.4,0,1,1) both; }
-    html:active-view-transition-type(forward)::view-transition-new(lesson-main) { animation: vt-in-right .38s cubic-bezier(0,0,.2,1) both; }
-    html:active-view-transition-type(backward)::view-transition-old(lesson-main) { animation: vt-out-right .28s cubic-bezier(.4,0,1,1) both; }
-    html:active-view-transition-type(backward)::view-transition-new(lesson-main) { animation: vt-in-left .38s cubic-bezier(0,0,.2,1) both; }
+    ::view-transition-group(*) { animation-duration: .55s; animation-timing-function: cubic-bezier(.22,1,.36,1); }
+    ::view-transition-old(root) { animation: vt-recede .3s cubic-bezier(.4,0,1,1) both; }
+    ::view-transition-new(root) { animation: vt-rise .55s cubic-bezier(.22,1,.36,1) both; }
+    ::view-transition-old(lesson-main) { animation: vt-recede .3s cubic-bezier(.4,0,1,1) both; }
+    ::view-transition-new(lesson-main) { animation: vt-rise .55s cubic-bezier(.22,1,.36,1) both; }
+    html:active-view-transition-type(forward)::view-transition-old(lesson-main) { animation: vt-out-left .32s cubic-bezier(.4,0,1,1) both; }
+    html:active-view-transition-type(forward)::view-transition-new(lesson-main) { animation: vt-in-right .5s cubic-bezier(.22,1,.36,1) both; }
+    html:active-view-transition-type(backward)::view-transition-old(lesson-main) { animation: vt-out-right .32s cubic-bezier(.4,0,1,1) both; }
+    html:active-view-transition-type(backward)::view-transition-new(lesson-main) { animation: vt-in-left .5s cubic-bezier(.22,1,.36,1) both; }
+    ::view-transition-old(topbar), ::view-transition-new(topbar), ::view-transition-old(outline), ::view-transition-new(outline) { animation: none; }
     html:active-view-transition-type(theme)::view-transition-old(root) { animation: none; }
     html:active-view-transition-type(theme)::view-transition-new(root) { animation: vt-reveal .5s cubic-bezier(.2,.8,.2,1) both; }
 }
@@ -398,10 +402,12 @@ button { font: inherit; color: inherit; }
     ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
     *, *::before, *::after { transition: none !important; }
 }
-@keyframes vt-out-left { to { opacity: 0; transform: translateX(-40px); } }
-@keyframes vt-in-right { from { opacity: 0; transform: translateX(40px); } }
-@keyframes vt-out-right { to { opacity: 0; transform: translateX(40px); } }
-@keyframes vt-in-left { from { opacity: 0; transform: translateX(-40px); } }
+@keyframes vt-out-left { to { opacity: 0; transform: translateX(-90px); } }
+@keyframes vt-in-right { from { opacity: 0; transform: translateX(90px); } }
+@keyframes vt-out-right { to { opacity: 0; transform: translateX(90px); } }
+@keyframes vt-in-left { from { opacity: 0; transform: translateX(-90px); } }
+@keyframes vt-recede { to { opacity: 0; transform: scale(.97); } }
+@keyframes vt-rise { from { opacity: 0; transform: translateY(32px); } }
 @keyframes vt-reveal { from { clip-path: circle(0 at var(--vt-x, 100%) var(--vt-y, 0)); } to { clip-path: circle(150% at var(--vt-x, 100%) var(--vt-y, 0)); } }
 `;
 
@@ -569,12 +575,25 @@ export const CLIENT_JS = String.raw`
   if (current && current.scrollIntoView) current.scrollIntoView({ block: 'center' });
 })();
 
-// Cross-document view transitions: slide lessons in the direction of travel
+// Cross-document view transitions. Lesson to lesson: slide in the direction
+// of travel. Course list <-> lesson: the lesson title morphs into the heading
+// (only then, or it would not slide with the rest of the lesson).
+function skoolTitleMorph(on) {
+  var h = document.querySelector('[data-vt-title]');
+  if (h) h.style.viewTransitionName = on ? h.getAttribute('data-vt-title') : '';
+}
 addEventListener('pagereveal', function (ev) {
   if (!ev.viewTransition) return;
   var dir = null;
   try { dir = sessionStorage.getItem('skool:vt-dir'); sessionStorage.removeItem('skool:vt-dir'); } catch (e) {}
-  if (dir && ev.viewTransition.types) ev.viewTransition.types.add(dir);
+  if (dir) { try { ev.viewTransition.types.add(dir); } catch (e) {} }
+  skoolTitleMorph(!dir);
+});
+addEventListener('pageswap', function (ev) {
+  if (!ev.viewTransition) return;
+  var dir = null;
+  try { dir = sessionStorage.getItem('skool:vt-dir'); } catch (e) {}
+  skoolTitleMorph(!dir);
 });
 `;
 

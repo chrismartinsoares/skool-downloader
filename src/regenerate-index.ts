@@ -2,7 +2,7 @@ import fs from 'fs-extra';
 import path from 'path';
 import { scanCourse, courseNumber, type ScannedCourse } from './course-scan.js';
 import { explicitUiLang, formatDate, strings, type UiLang } from './i18n.js';
-import { ICONS, encodePath, esc, progressBlock, renderPage, themeToggle } from './html-theme.js';
+import { ICONS, encodePath, esc, progressBlock, renderPage, themeToggle, vtName } from './html-theme.js';
 import { courseVt, groupTitle, loadLessonBody, moduleTitle, renderLessonPage, resolveUiLang } from './render-lesson.js';
 
 async function writeAtomic(filePath: string, content: string) {
@@ -49,7 +49,7 @@ export function renderCoursePage(course: ScannedCourse, lang: UiLang): string {
               <a href="${encodePath(l.relPath)}">
                 <span class="l-num">${l.order + 1}</span>
                 <span class="l-icon" title="${esc(l.hasVideo ? s.lessonVideo : s.textLesson)}">${l.hasVideo ? ICONS.play : ICONS.text}</span>
-                <span class="l-title">${esc(l.title)}</span>
+                <span class="l-title"><span style="view-transition-name:${vtName('lt', l.id)}">${esc(l.title)}</span></span>
                 ${l.hasExtras ? `<span class="l-extra" title="${esc(s.hasAttachments)}">${ICONS.clip}</span>` : ''}
                 <span class="l-done" aria-hidden="true">${ICONS.check}</span>
               </a>
