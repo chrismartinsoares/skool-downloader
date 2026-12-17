@@ -51,6 +51,13 @@ The goal of this project is to provide a robust, platform-independent tool for c
 13. **High-Performance Downloads**:
    The downloader is optimized with `-N 16` for parallel fragment fetching and `ffmpeg` post-processing (`+faststart`) for instant in-browser playback.
 
+14. **Offline pages (`src/html-theme.ts`, `src/course-scan.ts`, `src/render-lesson.ts`)**:
+   One theme (CSS variables, light/dark with a toggle saved in localStorage, system fonts, inline SVG icons, no network) and one browser script driven by `data-*` attributes serve the community, course and lesson pages. `scanCourse()` is the single reader of a course folder (order, numbering, lesson ids) for all three pages.
+   - **Lesson pages are rendered only by `regenerateIndex()`**, from `lesson.json` (`contentHtml`, `resourcesHtml`), `links.json` and `discussions.json`. `downloadCourse()` writes `lesson.json` and lets the per-lesson index refresh render the page, so new downloads and `skool regenerate-index` share one template. Older downloads have the body only in `index.html`: `extractLessonParts()` reads it back (old `<div class="content">` with balanced-div parsing, or the new `<!--skool:content:start/end-->` markers) and stores it in `lesson.json`. If the body cannot be found the page is left untouched. Writes are skipped when the output is identical, so a second run changes nothing.
+   - **View Transitions**: cross-document `@view-transition { navigation: auto }` (works on `file://` in Chromium). Names come from `vtName()` (hash → valid ident): the course cover and title morph from the community card to the course hero and to the lesson sidebar; `lesson-main` slides with types `forward`/`backward`, set in `pagereveal` from a `sessionStorage` hint written when a link with `data-order` is clicked. Theme toggle and expand/collapse use `document.startViewTransition` with feature detection. All animation is off under `prefers-reduced-motion`.
+   - Progress lives in localStorage (`skool:done:<lessonId>`, `skool:last:<group>[/<courseDir>]`), so it is per browser. A video counts as completed at 90 %.
+   - UI language: `--lang en|es`, else `SKOOL_UI_LANG`, else `uiLang` stored in `.course.json`, else the system locale (`src/i18n.ts`). The community display name is stored as `groupDisplayName` in `.course.json` (folders still use the slug). `skool regenerate-index --root <dir>` regenerates another downloads folder.
+
 ## Project Structure
 - `src/auth.ts`: Handles the manual login flow and cookie conversion.
 - `src/scraper.ts`: Navigates the course tree and parses lesson metadata from Next.js state.
@@ -58,6 +65,7 @@ The goal of this project is to provide a robust, platform-independent tool for c
 - `src/external.ts`: Saves linked Google Docs/Sheets/Slides, Drive files and folders, Miro boards and linked videos; records all other links.
 - `src/cli.ts`: Interactive CLI entry point (login, download course, download single lesson, regenerate index, update yt-dlp). Uses Listr2 to run lesson downloads concurrently with per-lesson status output.
 - `src/discussions.ts`: Finds community posts linking each lesson, fetches their comments, renders the "Community Discussions" section.
+- `src/html-theme.ts`, `src/course-scan.ts`, `src/render-lesson.ts`, `src/i18n.ts`: offline page theme, course folder reader, lesson renderer and UI strings (see 14).
 - `src/index.ts`: Core download orchestrator. Handles course parsing, output path resolution, lesson processing, and manifest/index generation. Exposes callbacks + task runner hooks for the CLI.
 - **Single Lesson Extraction**: The tool detects `?md=` or `?lesson=` in the input URL to download only a specific lesson instead of the entire course, and reports the exact destination path.
 - **Native Video Handling**: Automates interaction with the Mux player to capture signed tokens.

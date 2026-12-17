@@ -338,20 +338,38 @@ export const DISCUSSIONS_CSS = `
     .comment-body { white-space: normal; overflow-wrap: anywhere; }
 `;
 
-export function renderDiscussions(discussions: Discussion[]): string {
+export type DiscussionLabels = {
+    title: string;
+    posts: (n: number) => string;
+    comments: (n: number) => string;
+    noComments: string;
+    viewOnSkool: string;
+    commentsIncomplete: string;
+};
+
+const DEFAULT_LABELS: DiscussionLabels = {
+    title: 'Community Discussions',
+    posts: n => `${n} posts`,
+    comments: n => `${n} comments`,
+    noComments: 'no comments',
+    viewOnSkool: 'View on Skool',
+    commentsIncomplete: 'Comments incomplete'
+};
+
+export function renderDiscussions(discussions: Discussion[], labels: DiscussionLabels = DEFAULT_LABELS): string {
     if (discussions.length === 0) return '';
     const total = countComments(discussions);
     const items = discussions.map(d => `
         <details class="discussion">
-            <summary>${escapeHtml(d.title)} <span class="post-meta">· ${d.comments.length ? `${countComments([d])} comments` : 'no comments'}</span></summary>
-            <div class="post-meta">${escapeHtml(d.authorName)} · ${formatDate(d.createdAt)}${d.upvotes ? ` · 👍 ${d.upvotes}` : ''} · <a href="${escapeHtml(d.url)}" target="_blank" rel="noopener">View on Skool</a></div>
+            <summary>${escapeHtml(d.title)} <span class="post-meta">· ${d.comments.length ? escapeHtml(labels.comments(countComments([d]))) : escapeHtml(labels.noComments)}</span></summary>
+            <div class="post-meta">${escapeHtml(d.authorName)} · ${formatDate(d.createdAt)}${d.upvotes ? ` · 👍 ${d.upvotes}` : ''} · <a href="${escapeHtml(d.url)}" target="_blank" rel="noopener">${escapeHtml(labels.viewOnSkool)}</a></div>
             <div class="post-body">${renderText(d.content)}</div>
-            ${d.commentsError ? `<p class="post-meta">⚠️ Comments incomplete: ${escapeHtml(d.commentsError)}</p>` : ''}
+            ${d.commentsError ? `<p class="post-meta">⚠️ ${escapeHtml(labels.commentsIncomplete)}: ${escapeHtml(d.commentsError)}</p>` : ''}
             ${d.comments.length ? `<ul class="comments">${d.comments.map(renderComment).join('')}</ul>` : ''}
         </details>`).join('');
     return `
         <div class="resources discussions">
-            <h3>Community Discussions (${discussions.length} posts · ${total} comments)</h3>
+            <h3>${escapeHtml(labels.title)} (${escapeHtml(labels.posts(discussions.length))} · ${escapeHtml(labels.comments(total))})</h3>
             ${items}
         </div>`;
 }

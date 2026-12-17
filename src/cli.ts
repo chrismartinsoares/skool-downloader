@@ -10,6 +10,7 @@ import { updateYtDlp, rollbackYtDlp, getYtDlpPaths } from './downloader.js';
 import { regenerateGroupIndex } from './regenerate-group-index.js';
 import { Scraper, type CourseLibraryResult, type CourseListItem } from './scraper.js';
 import type { Logger } from './logger.js';
+import { parseUiLang } from './i18n.js';
 
 type CliArgs = {
     command?: 'login' | 'download' | 'regenerate-index' | 'update' | 'help';
@@ -23,10 +24,12 @@ type CliArgs = {
     skipModules?: string[];
     skipCourses?: string[];
     noDiscussions?: boolean;
+    lang?: string;
+    root?: string;
 };
 
 function showHelp() {
-    console.log(`\nSkool Downloader\n\nUsage:\n  skool                          Interactive mode\n  skool login                    Log in to Skool\n  skool <classroom-url>          Download a course\n  skool <group-classroom-url>    Download all courses in a community\n  skool <lesson-url>             Download a single lesson (URL with ?md=)\n  skool regenerate-index         Regenerate all course indexes\n  skool update                   Update the yt-dlp binary to the latest release\n\nOptions:\n  -o, --output <dir>             Output directory (course root)\n  -c, --concurrency <number>     Lesson concurrency (default: 8)\n  --course                       Force course mode (ignore ?md=)\n  --lesson                       Force lesson mode\n  --lesson-id <id>               Explicit lesson id\n  --skip-module <regex>          Skip modules whose title matches (repeatable)\n  --skip-course <regex>          With a community URL, skip matching courses (repeatable)\n  --no-discussions               Don't save community posts/comments that link each lesson\n  --rollback                     With 'update', restore the previous yt-dlp\n  -h, --help                     Show help\n\nEnvironment:\n  SKOOL_DOWNLOADER_CACHE_DIR     Where the yt-dlp binary is kept\n  SKOOL_NO_YTDLP_UPDATE=1        Never check for a newer yt-dlp automatically\n`);
+    console.log(`\nSkool Downloader\n\nUsage:\n  skool                          Interactive mode\n  skool login                    Log in to Skool\n  skool <classroom-url>          Download a course\n  skool <group-classroom-url>    Download all courses in a community\n  skool <lesson-url>             Download a single lesson (URL with ?md=)\n  skool regenerate-index         Regenerate all course indexes\n  skool update                   Update the yt-dlp binary to the latest release\n\nOptions:\n  -o, --output <dir>             Output directory (course root)\n  -c, --concurrency <number>     Lesson concurrency (default: 8)\n  --course                       Force course mode (ignore ?md=)\n  --lesson                       Force lesson mode\n  --lesson-id <id>               Explicit lesson id\n  --skip-module <regex>          Skip modules whose title matches (repeatable)\n  --skip-course <regex>          With a community URL, skip matching courses (repeatable)\n  --no-discussions               Don't save community posts/comments that link each lesson\n  --lang <en|es>                 Language of the offline pages (default: system language)\n  --root <dir>                   With 'regenerate-index', the downloads folder (default: ./downloads)\n  --rollback                     With 'update', restore the previous yt-dlp\n  -h, --help                     Show help\n\nEnvironment:\n  SKOOL_DOWNLOADER_CACHE_DIR     Where the yt-dlp binary is kept\n  SKOOL_NO_YTDLP_UPDATE=1        Never check for a newer yt-dlp automatically\n`);
 }
 
 function parseArgs(args: string[]): CliArgs {
@@ -41,11 +44,21 @@ function parseArgs(args: string[]): CliArgs {
         }
         if (arg === 'regenerate-index') {
             parsed.command = 'regenerate-index';
-            parsed.regenerateDir = args[i + 1];
+            if (args[i + 1] && !args[i + 1].startsWith('-')) parsed.regenerateDir = args[i + 1];
             continue;
         }
         if (arg === 'update') {
             parsed.command = 'update';
+            continue;
+        }
+        if (arg === '--lang') {
+            parsed.lang = args[i + 1];
+            i++;
+            continue;
+        }
+        if (arg === '--root') {
+            parsed.root = args[i + 1];
+            i++;
             continue;
         }
         if (arg === '--no-discussions') {
@@ -524,8 +537,8 @@ async function runYtDlpUpdate(rollback: boolean) {
     }
 }
 
-async function regenerateAllIndexes() {
-    const downloadsRoot = path.join(process.cwd(), 'downloads');
+async function regenerateAllIndexes(root?: string) {
+    const downloadsRoot = root ? path.resolve(root) : path.join(process.cwd(), 'downloads');
     const rootExists = await fs.pathExists(downloadsRoot);
     if (!rootExists) {
         console.log(`Downloads folder not found: ${downloadsRoot}`);
@@ -564,6 +577,16 @@ async function regenerateAllIndexes() {
 }
 
 async function runWithArgs(args: CliArgs) {
+    if (args.lang !== undefined) {
+        const lang = parseUiLang(args.lang);
+        if (!lang) {
+            console.error(`Unknown --lang "${args.lang}". Use "en" or "es".`);
+            process.exitCode = 1;
+            return;
+        }
+        // Read by the page renderers through explicitUiLang().
+        process.env.SKOOL_UI_LANG = lang;
+    }
     if (args.command === 'help') {
         showHelp();
         return;
@@ -581,7 +604,7 @@ async function runWithArgs(args: CliArgs) {
 
     if (args.command === 'regenerate-index') {
         if (!args.regenerateDir) {
-            await regenerateAllIndexes();
+            await regenerateAllIndexes(args.root);
             return;
         }
 
@@ -631,7 +654,8 @@ async function runWithArgs(args: CliArgs) {
                         concurrency: args.concurrency,
                         mode: 'course',
                         skipModules: args.skipModules,
-                        skipDiscussions: args.noDiscussions
+                        skipDiscussions: args.noDiscussions,
+                        groupDisplayName: library.groupName
                     });
                 } catch (err) {
                     failedCourses += 1;

@@ -182,6 +182,12 @@ If you manually move files or skip lessons, you can regenerate the master `index
 npm run regenerate-index
 ```
 
+This re-renders every course page and lesson page with the current design, offline, without downloading anything. The pages have a light and dark theme, a course outline beside each lesson, previous/next buttons (or the ← → keys), lesson search, and a progress tracker kept in your browser. Pass `--lang es` or `--lang en` to choose their language (default: your system language), and `--root <dir>` to point at another downloads folder:
+
+```
+node --import tsx src/cli.ts regenerate-index --lang es
+```
+
 ## 🛡 Disclaimer
 
 This tool is for **personal backup and offline viewing purposes only**. Please respect the content creators' terms of service and intellectual property rights. Do not distribute downloaded content without permission.

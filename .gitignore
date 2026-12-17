@@ -5,3 +5,4 @@ storage_state.json
 node_modules
 node_modules/*
 *.log
+backup-html-*.tar

@@ -853,15 +853,20 @@ function escapeHtml(value: string) {
 }
 
 /** One `<li>` per link: the original URL plus every local copy. */
-export function renderLinkItems(records: LinkRecord[]): string {
+export function renderLinkItems(
+    records: LinkRecord[],
+    labels: { linkKinds?: Record<string, string>; notSaved?: string; unknownError?: string } = {}
+): string {
     return records.map(r => {
         const local = r.files
-            .map(f => `<a class="local" href="${f.split(path.sep).map(encodeURIComponent).join('/')}">${escapeHtml(path.basename(f))}</a>`)
+            .map(f => `<a class="local" href="${f.split(/[\\/]/).map(encodeURIComponent).join('/')}">${escapeHtml(path.basename(f))}</a>`)
             .join(' ');
-        const status = r.status === 'failed' ? ` <em>(not saved: ${escapeHtml(r.error ?? 'unknown error')})</em>` : '';
-        const nested = r.nested && r.nested.length > 0
-            ? `<ul class="nested">${renderLinkItems(r.nested)}</ul>`
+        const status = r.status === 'failed'
+            ? ` <em>(${escapeHtml(labels.notSaved ?? 'not saved')}: ${escapeHtml(r.error ?? labels.unknownError ?? 'unknown error')})</em>`
             : '';
-        return `<li><span class="kind">${KIND_LABELS[r.kind]}</span> <a href="${escapeHtml(r.url)}" target="_blank" rel="noopener">${escapeHtml(r.title)}</a> <code>${escapeHtml(r.url)}</code> ${local}${status}${nested}</li>`;
+        const nested = r.nested && r.nested.length > 0
+            ? `<ul class="nested">${renderLinkItems(r.nested, labels)}</ul>`
+            : '';
+        return `<li><span class="kind">${escapeHtml(labels.linkKinds?.[r.kind] ?? KIND_LABELS[r.kind] ?? r.kind)}</span> <a href="${escapeHtml(r.url)}" target="_blank" rel="noopener">${escapeHtml(r.title)}</a> <code>${escapeHtml(r.url)}</code> ${local}${status}${nested}</li>`;
     }).join('');
 }

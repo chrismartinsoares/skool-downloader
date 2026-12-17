@@ -3,8 +3,9 @@ import { Downloader } from './downloader.js';
 import { regenerateIndex } from './regenerate-index.js';
 import { regenerateGroupIndex } from './regenerate-group-index.js';
 import { createConsoleLogger, type Logger } from './logger.js';
-import { LinkArchiver, renderLinkItems, type LinkInput, type LinkRecord } from './external.js';
-import { DiscussionFetcher, renderDiscussions, countComments, DISCUSSIONS_CSS, type Discussion } from './discussions.js';
+import { LinkArchiver, type LinkInput, type LinkRecord } from './external.js';
+import { DiscussionFetcher, countComments, type Discussion } from './discussions.js';
+import { resolveUiLang } from './render-lesson.js';
 import fs from 'fs-extra';
 import path from 'path';
 import pLimit from 'p-limit';
@@ -47,6 +48,8 @@ function registerShutdownHandlers(logger: Logger) {
 type CourseManifest = {
     courseName: string;
     groupName: string;
+    groupDisplayName?: string;
+    uiLang?: string;
     courseIndex?: number;
     courseImageUrl?: string;
     courseImagePath?: string;
@@ -79,6 +82,9 @@ type LessonManifest = {
     discussionsCount?: number;
     commentsCount?: number;
     discussionsError?: string;
+    /** Lesson body, so pages can be re-rendered offline. */
+    contentHtml?: string;
+    resourcesHtml?: string;
     updatedAt: string;
 };
 
@@ -148,6 +154,8 @@ export type DownloadOptions = {
     courseNumber?: number;
     /** Skip fetching community posts/comments that link each lesson. */
     skipDiscussions?: boolean;
+    /** Community name as shown on Skool, when the caller already knows it. */
+    groupDisplayName?: string;
     logger?: Logger;
     callbacks?: DownloadCallbacks;
     suppressIndexLogs?: boolean;
@@ -287,7 +295,8 @@ export async function downloadCourse(options: DownloadOptions): Promise<Download
 
     try {
         logger.info('🚀 Fetching course structure...');
-        let { modules, courseName, groupName, courseImageUrl, courseIndex } = await scraper.parseClassroom(classroomUrl);
+        let { modules, courseName, groupName, groupDisplayName, courseImageUrl, courseIndex } = await scraper.parseClassroom(classroomUrl);
+        groupDisplayName = options.groupDisplayName || groupDisplayName;
         if (options.courseNumber !== undefined) courseIndex = options.courseNumber - 1;
         if (courseIndex === undefined) {
             // Course pages don't list the classroom; read it once for the number.
@@ -445,9 +454,16 @@ export async function downloadCourse(options: DownloadOptions): Promise<Download
             }
         }
 
+        let previousUiLang: string | undefined;
+        try {
+            previousUiLang = (await fs.readJson(path.join(baseOutputDir, '.course.json')))?.uiLang;
+        } catch { /* first download */ }
+
         const courseManifest: CourseManifest = {
             courseName,
             groupName,
+            groupDisplayName,
+            uiLang: resolveUiLang(previousUiLang),
             courseIndex,
             courseImageUrl,
             courseImagePath,
@@ -581,147 +597,6 @@ export async function downloadCourse(options: DownloadOptions): Promise<Download
                                 }
                             }
 
-                            const isRootLesson = mInfo.moduleDirName.length === 0;
-                            const groupLink = isRootLesson ? '../../index.html' : '../../../index.html';
-                            const courseLink = isRootLesson ? '../index.html' : '../../index.html';
-                            const moduleBreadcrumb = isRootLesson
-                                ? ''
-                                : `<span>/</span><span>${module.title}</span>`;
-
-                            const htmlContent = `
-                            <!DOCTYPE html>
-                            <html>
-                            <head>
-                                <meta charset="UTF-8">
-                                <meta name="viewport" content="width=device-width, initial-scale=1">
-                                <title>${lessonData.title}</title>
-                                <style>
-                                    :root {
-                                        --bg: #f6f3ee;
-                                        --panel: #ffffff;
-                                        --panel-2: #f6f7fb;
-                                        --text: #14161d;
-                                        --muted: #5b6271;
-                                        --accent: #3b82f6;
-                                        --ring: rgba(20,22,29,0.08);
-                                        --shadow: 0 16px 32px rgba(15, 23, 42, 0.12);
-                                    }
-                                    * { box-sizing: border-box; }
-                                    body {
-                                        margin: 0;
-                                        font-family: "Space Grotesk", "Manrope", "Segoe UI", sans-serif;
-                                        background: linear-gradient(160deg, #fdfdfd 0%, #eff2fb 100%);
-                                        color: var(--text);
-                                        line-height: 1.7;
-                                    }
-                                    .page { max-width: 980px; margin: 48px auto 80px; padding: 0 22px; }
-                                    .breadcrumb {
-                                        font-size: 0.95rem;
-                                        color: var(--muted);
-                                        margin-bottom: 16px;
-                                        display: flex;
-                                        flex-wrap: wrap;
-                                        gap: 8px;
-                                        align-items: center;
-                                    }
-                                    .breadcrumb a { color: var(--accent); text-decoration: none; font-weight: 600; }
-                                    .breadcrumb span { color: var(--muted); }
-                                    .container {
-                                        background: var(--panel);
-                                        padding: 34px;
-                                        border-radius: 20px;
-                                        border: 1px solid rgba(20,22,29,0.05);
-                                        box-shadow:
-                                            0 25px 45px rgba(15, 23, 42, 0.18),
-                                            0 10px 20px rgba(15, 23, 42, 0.08);
-                                    }
-                                    h1 { margin: 0 0 16px 0; font-size: clamp(1.8rem, 3vw, 2.6rem); }
-                                    video {
-                                        width: 100%;
-                                        border-radius: 14px;
-                                        margin: 10px 0 26px;
-                                        display: block;
-                                        box-shadow: 0 10px 24px rgba(15, 23, 42, 0.2);
-                                        background: #000;
-                                    }
-                                    img { max-width: 100%; border-radius: 10px; height: auto; margin: 14px 0; }
-                                    .content { font-size: 1.05rem; }
-                                    .content p { margin-bottom: 1.2em; }
-                                    .resources {
-                                        background: var(--panel-2);
-                                        padding: 18px;
-                                        border-radius: 14px;
-                                        border: 1px solid var(--ring);
-                                        margin-top: 28px;
-                                    }
-                                    .resources h3 { margin: 0 0 10px 0; color: var(--accent); }
-                                    .resources ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
-                                    .resources a {
-                                        color: #1f3d7a;
-                                        font-weight: 600;
-                                        display: inline-flex;
-                                        align-items: center;
-                                        gap: 8px;
-                                        text-decoration: none;
-                                    }
-                                    .resources a::before { content: "📁"; }
-                                    .links a::before, .links a.local::before { content: none; }
-                                    .links li { display: block; }
-                                    .links .kind { font-size: 0.75rem; text-transform: uppercase; color: var(--muted); margin-right: 6px; }
-                                    .links code { display: block; font-size: 0.8rem; color: var(--muted); word-break: break-all; }
-                                    .links a.local { margin-right: 10px; font-weight: 500; }
-                                    .links a.local::before { content: "💾 "; }
-                                    .links ul.nested { margin: 6px 0 0 18px; }
-                                    a { color: var(--accent); text-decoration: none; word-break: break-word; }
-                                    a:hover { text-decoration: underline; }
-                                    .nav { margin-top: 28px; padding-top: 16px; border-top: 1px solid rgba(20,22,29,0.08); }
-                                    ${DISCUSSIONS_CSS}
-                                </style>
-                            </head>
-                            <body>
-                                <div class="page">
-                                    <div class="breadcrumb">
-                                        <a href="${groupLink}">${groupName}</a>
-                                        <span>/</span>
-                                        <a href="${courseLink}">${courseName}</a>
-                                        ${moduleBreadcrumb}
-                                        <span>/</span>
-                                        <span>${lessonData.title}</span>
-                                    </div>
-                                    <div class="container">
-                                        <h1>${lessonData.title}</h1>
-                                        ${hasVideo ? '<video controls src="video.mp4"></video>' : ''}
-                                        <div class="content">
-                                            ${localizedHtml}
-                                        </div>
-                                        ${resourcesHtml.length > 0 ? `
-                                        <div class="resources">
-                                            <h3>Resources / Attachments</h3>
-                                            <ul>
-                                                ${resourcesHtml.join('')}
-                                            </ul>
-                                        </div>
-                                        ` : ''}
-                                        ${links.length > 0 ? `
-                                        <div class="resources links">
-                                            <h3>Links &amp; Saved Documents</h3>
-                                            <ul>
-                                                ${renderLinkItems(links)}
-                                            </ul>
-                                        </div>
-                                        ` : ''}
-                                        ${renderDiscussions(discussions)}
-                                        <div class="nav">
-                                            <a href="${courseLink}">Back to Course Index</a>
-                                        </div>
-                                    </div>
-                                </div>
-                            </body>
-                            </html>
-                        `;
-
-                            await fs.writeFile(path.join(lessonDir, 'index.html'), htmlContent);
-
                             updateStatus('Saving metadata...');
                             const lessonManifest: LessonManifest = {
                                 lessonId: lesson.id,
@@ -744,9 +619,13 @@ export async function downloadCourse(options: DownloadOptions): Promise<Download
                                 discussionsCount: discussions.length,
                                 commentsCount: countComments(discussions),
                                 discussionsError,
+                                contentHtml: localizedHtml,
+                                resourcesHtml: resourcesHtml.join(''),
                                 updatedAt: new Date().toISOString()
                             };
 
+                            // The lesson page itself is rendered by regenerateIndex() from lesson.json,
+                            // so new downloads and offline re-renders share one template.
                             await writeAtomicJson(path.join(lessonDir, 'lesson.json'), lessonManifest);
 
                             completedLessons += 1;

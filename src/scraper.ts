@@ -33,6 +33,8 @@ export interface Module {
 
 export interface ClassroomResult {
     groupName: string;
+    /** Community name as shown on Skool (e.g. "MRG ACADEMY"); groupName is the slug. */
+    groupDisplayName?: string;
     courseName: string;
     courseImageUrl?: string;
     /** Position of the course in the classroom, starting at 0. */
@@ -137,6 +139,7 @@ export class Scraper {
         // Extract Group (Community) Name
         const groupData = pageProps.currentGroup || {};
         const groupName = groupData.metadata?.name || groupData.name || 'Unknown Group';
+        const groupDisplayName: string | undefined = groupData.metadata?.displayName || undefined;
 
         // Extract Course Name
         let courseName = 'Unknown Course';
@@ -235,6 +238,7 @@ export class Scraper {
 
         return {
             groupName,
+            groupDisplayName,
             courseName,
             courseImageUrl,
             courseIndex,
