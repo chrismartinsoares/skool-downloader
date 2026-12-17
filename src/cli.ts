@@ -227,7 +227,10 @@ function buildCourseHint(course: CourseListItem) {
 }
 
 function filterAccessibleCourses(courses: CourseListItem[]) {
-    const isLocked = (course: CourseListItem) => course.hasAccess === false || (course.privacy ?? 0) > 0;
+    // Skool's hasAccess is authoritative; privacy > 0 (private / level- or tier-gated)
+    // only means locked when Skool does not confirm access.
+    const isLocked = (course: CourseListItem) =>
+        course.hasAccess === false || (course.hasAccess !== true && (course.privacy ?? 0) > 0);
     const accessible = courses.filter(course => !isLocked(course));
     const locked = courses.filter(course => isLocked(course));
     return { accessible, locked };
